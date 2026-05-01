@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Synchronized Gear System</title>
+    <style>
+        /* Minimalist styling and centering */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a1a; /* Neutral dark background */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            font-family: sans-serif;
+        }
+
+        canvas {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gearCanvas"></canvas>
+
+    <script>
+        /**
+         * GEAR SYSTEM LOGIC
+         * 
+         * Mechanical Principles applied:
+         * 1. Gear Ratio: Speed is inversely proportional to the number of teeth.
+         *    (Speed_A * Teeth_A = Speed_B * Teeth_B)
+         * 2. Direction: Interlocking gears always rotate in opposite directions.
+         * 3. Meshing: Teeth are aligned by offsetting the rotation of the 
+         *    driven gear by half the width of a single tooth.
+         */
+
+        const canvas = document.getElementById('gearCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Configuration
+        const GEAR_COLOR = '#e0e0e0';
+        const AXLE_COLOR = '#333';
+        const BASE_SPEED = 0.001; // Radians per millisecond
+        const TOOTH_DEPTH = 12;
+        const TOOTH_TAPER = 0.2; // Tapering of the gear teeth for a better visual mesh
+
+        let width, height, centerX, centerY;
+
+        // Gear definitions: { x_offset, y_offset, teeth, radius, direction_multiplier }
+        // Direction multiplier handles the "opposite rotation" logic.
+        const gears = [
+            { id: 'master', tx: 0, ty: 0, teeth: 24, radius: 100, dir: 1 },
+            { id: 'slave1', tx: 150, ty: 0, teeth: 12, radius: 50, dir: -1 },
+            { id: 'slave2', tx: -85, ty: 125, teeth: 18, radius: 75, dir: -1 }
+        ];
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * window.devicePixelRatio;
+            canvas.height = height * window.devicePixelRatio;
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+            
+            centerX = width / 2;
+            centerY = height / 2;
+        }
+
+        /**
+         * Draws a single gear with specified parameters
+         */
+        function drawGear(x, y, radius, teeth, angle, color) {
+            const innerRadius = radius - TOOTH_DEPTH;
+            const outerRadius = radius + TOOTH_DEPTH;
+            
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+            ctx.beginPath();
+            ctx.fillStyle = color;
+
+            // Loop through each tooth
+            for (let i = 0; i < teeth; i++) {
+                const theta = (Math.PI * 2) / teeth;
+                const startAngle = i * theta;
+
+                // Create the "trapezoidal" tooth shape
+                ctx.arc(0, 0, innerRadius, startAngle, startAngle + theta * (0.5 - TOOTH_TAPER));
+                ctx.lineTo(
+                    Math.cos(startAngle + theta * (0.5 + TOOTH_TAPER)) * outerRadius,
+                    Math.sin(startAngle + theta * (0.5 + TOOTH_TAPER)) * outerRadius
+                );
+                ctx.arc(0, 0, outerRadius, startAngle + theta * (0.5 + TOOTH_TAPER), startAngle + theta * (1 - TOOTH_TAPER));
+                ctx.lineTo(
+                    Math.cos(startAngle + theta) * innerRadius,
+                    Math.sin(startAngle + theta) * innerRadius
+                );
+            }
+
+            ctx.closePath();
+            ctx.fill();
+
+            // Draw center hole/axle for visual depth
+            ctx.beginPath();
+            ctx.globalCompositeOperation = 'destination-out'; // Cut out center
+            ctx.arc(0, 0, radius * 0.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+
+            // Draw axle pin
+            ctx.beginPath();
+            ctx.fillStyle = AXLE_COLOR;
+            ctx.arc(0, 0, radius * 0.15, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function animate(time) {
+            ctx.clearRect(0, 0, width, height);
+
+            // Master rotation based on time
+            const masterAngle = time * BASE_SPEED;
+
+            gears.forEach(gear => {
+                let currentAngle;
+
+                if (gear.id === 'master') {
+                    currentAngle = masterAngle;
+                } else {
+                    // 1. Calculate relative speed (Gear Ratio)
+                    const masterGear = gears[0];
+                    const ratio = masterGear.teeth / gear.teeth;
+                    
+                    // 2. Set direction and scale speed
+                    currentAngle = masterAngle * ratio * gear.dir;
+
+                    // 3. Phase Correction: 
+                    // To mesh, we offset by half a tooth width (PI / teeth)
+                    // We also account for the relative position (alignment) 
+                    // In this static positioning, a fixed offset ensures synchronization.
+                    currentAngle += Math.PI / gear.teeth;
+                }
+
+                drawGear(
+                    centerX + gear.tx, 
+                    centerY + gear.ty, 
+                    gear.radius, 
+                    gear.teeth, 
+                    currentAngle, 
+                    GEAR_COLOR
+                );
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        // Initialize
+        window.addEventListener('resize', resize);
+        resize();
+        requestAnimationFrame(animate);
+
+    </script>
+</body>
+</html>

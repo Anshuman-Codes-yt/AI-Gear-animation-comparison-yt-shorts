@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Gear System</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0f0f0f;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Courier New', monospace;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    /* Subtle vignette overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.6) 100%);
+      pointer-events: none;
+    }
+
+    /* Label strip */
+    #label {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: #333;
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="label">Gear System · Mechanical Simulation</div>
+
+  <script>
+    // ─── Canvas Setup ───────────────────────────────────────────────────────────
+    const canvas = document.getElementById('canvas');
+    const ctx    = canvas.getContext('2d');
+
+    function resize() {
+      canvas.width  = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // ─── Gear Definition ────────────────────────────────────────────────────────
+    /**
+     * Each gear is defined by:
+     *   cx, cy   — center position
+     *   r        — pitch radius (determines meshing contact)
+     *   teeth    — number of teeth
+     *   angle    — current rotation angle (radians)
+     *   speed    — angular velocity (rad/frame), DERIVED from gear-ratio
+     *   dir      — +1 or -1 (clockwise / counter-clockwise)
+     *   color    — fill colour
+     *   rim      — colour of the tooth ring
+     */
+
+    // ── Tooth geometry helpers ──────────────────────────────────────────────────
+    const TOOTH_HEIGHT_RATIO = 0.22; // tooth height as fraction of pitch radius
+    const TOOTH_WIDTH_ANGLE  = 0.55; // fraction of tooth pitch occupied by the tooth top
+
+    /**
+     * Draw a single gear on ctx.
+     * @param {Object} g  gear object
+     */
+    function drawGear(g) {
+      const { cx, cy, r, teeth, angle, color, rim } = g;
+
+      const addend   = r * TOOTH_HEIGHT_RATIO;   // tooth tip above pitch circle
+      const dedendum = addend * 0.85;            // root below pitch circle
+      const rOuter   = r + addend;               // tip circle radius
+      const rInner   = r - dedendum;             // root circle radius
+      const rHub     = r * 0.22;                 // central hub radius
+      const rHole    = r * 0.09;                 // axle hole radius
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      // ── Gear body (pitch disc) ────────────────────────────────────────────────
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+
+      // ── Teeth ────────────────────────────────────────────────────────────────
+      ctx.beginPath();
+      for (let i = 0; i < teeth; i++) {
+        const pitchAngle = (2 * Math.PI * i) / teeth;
+        const halfTooth  = (Math.PI * TOOTH_WIDTH_ANGLE) / teeth;
+
+        // 4 corners of each rectangular tooth (in polar coords on the pitch circle)
+        const a1 = pitchAngle - halfTooth;
+        const a2 = pitchAngle + halfTooth;
+
+        // Root → Tip → Root transition for this tooth
+        if (i === 0) {
+          ctx.moveTo(rInner * Math.cos(a1 - (Math.PI / teeth) * (1 - TOOTH_WIDTH_ANGLE)),
+                     rInner * Math.sin(a1 - (Math.PI / teeth) * (1 - TOOTH_WIDTH_ANGLE)));
+        }
+
+        // Gap between previous tooth root and this tooth root
+        ctx.arc(0, 0, rInner,
+          pitchAngle - Math.PI / teeth,
+          a1, false);
+
+        // Up to tip
+        ctx.lineTo(rOuter * Math.cos(a1), rOuter * Math.sin(a1));
+
+        // Tooth top flat
+        ctx.arc(0, 0, rOuter, a1, a2, false);
+
+        // Down to root
+        ctx.lineTo(rInner * Math.cos(a2), rInner * Math.sin(a2));
+      }
+      ctx.closePath();
+      ctx.fillStyle = rim;
+      ctx.fill();
+
+      // ── Spokes ───────────────────────────────────────────────────────────────
+      const spokeCount = Math.max(3, Math.floor(teeth / 8));
+      for (let s = 0; s < spokeCount; s++) {
+        const sa = (2 * Math.PI * s) / spokeCount;
+        ctx.beginPath();
+        ctx.moveTo(rHub * Math.cos(sa), rHub * Math.sin(sa));
+        ctx.lineTo((r * 0.78) * Math.cos(sa), (r * 0.78) * Math.sin(sa));
+        ctx.lineWidth = r * 0.07;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+
+      // ── Hub disc ─────────────────────────────────────────────────────────────
+      ctx.beginPath();
+      ctx.arc(0, 0, rHub, 0, Math.PI * 2);
+      ctx.fillStyle = rim;
+      ctx.fill();
+
+      // ── Axle hole ────────────────────────────────────────────────────────────
+      ctx.beginPath();
+      ctx.arc(0, 0, rHole, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f0f0f';
+      ctx.fill();
+
+      // ── Pitch-circle guide (subtle) ───────────────────────────────────────────
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // ─── Gear Meshing Physics ────────────────────────────────────────────────────
+    /**
+     * For two meshing gears A and B:
+     *   ωA × rA = ωB × rB   (equal pitch-circle tangential velocity)
+     *   direction flips with each mesh
+     *
+     * We pick gear[0] as the DRIVER with a fixed base angular speed.
+     * All other gears derive their speed from the meshing chain.
+     */
+
+    // ── Layout: positions chosen so pitch circles are tangent ──────────────────
+    // We build gears procedurally so the layout reacts to canvas size.
+    let gears = [];
+
+    function buildGears() {
+      const W = canvas.width;
+      const H = canvas.height;
+      const cx = W / 2;
+      const cy = H / 2;
+
+      // Pitch radii — chosen so teeth mesh cleanly
+      const r1 = Math.min(W, H) * 0.155;  // large driver
+      const r2 = Math.min(W, H) * 0.085;  // small idler
+      const r3 = Math.min(W, H) * 0.120;  // medium output
+      const r4 = Math.min(W, H) * 0.065;  // tiny accent gear
+
+      // Teeth proportional to radius (same module = same tooth size)
+      const module = r1 / 24;             // tooth module (size unit)
+      const t1 = Math.round(r1 / module);
+      const t2 = Math.round(r2 / module);
+      const t3 = Math.round(r3 / module);
+      const t4 = Math.round(r4 / module);
+
+      // Base driver speed (rad/frame)
+      const BASE_SPEED = 0.008;
+
+      // ── Gear 0: large driver (center-left) ───────────────────────────────────
+      const g0 = {
+        cx: cx - r1 * 0.5,
+        cy: cy,
+        r: r1, teeth: t1,
+        angle: 0,
+        speed: BASE_SPEED,
+        dir: 1,
+        color: '#1a1a2e',
+        rim: '#e8c84a',
+      };
+
+      // ── Gear 1: small idler (top-right of g0) ────────────────────────────────
+      // Position: tangent to g0 (distance = r1 + r2)
+      const dist01 = r1 + r2;
+      const angle01 = -Math.PI / 4;  // upper-right diagonal
+      const g1 = {
+        cx: g0.cx + dist01 * Math.cos(angle01),
+        cy: g0.cy + dist01 * Math.sin(angle01),
+        r: r2, teeth: t2,
+        angle: 0,
+        // gear ratio: ω1 = ω0 × (r1/r2), direction opposite
+        speed: BASE_SPEED * (r1 / r2),
+        dir: -1,
+        color: '#1a1a2e',
+        rim: '#c0c0c0',
+      };
+
+      // ── Gear 2: medium output (right of g1) ──────────────────────────────────
+      const dist12 = r2 + r3;
+      const angle12 = Math.PI / 8;
+      const g2 = {
+        cx: g1.cx + dist12 * Math.cos(angle12),
+        cy: g1.cy + dist12 * Math.sin(angle12),
+        r: r3, teeth: t3,
+        angle: 0,
+        // ω2 = ω1 × (r2/r3), direction opposite to g1 → same as g0
+        speed: BASE_SPEED * (r1 / r3),
+        dir: 1,
+        color: '#1a1a2e',
+        rim: '#e05c5c',
+      };
+
+      // ── Gear 3: tiny accent (below g0) ────────────────────────────────────────
+      const dist03 = r1 + r4;
+      const angle03 = Math.PI * 0.55;  // lower direction
+      const g3 = {
+        cx: g0.cx + dist03 * Math.cos(angle03),
+        cy: g0.cy + dist03 * Math.sin(angle03),
+        r: r4, teeth: t4,
+        angle: 0,
+        speed: BASE_SPEED * (r1 / r4),
+        dir: -1,
+        color: '#1a1a2e',
+        rim: '#5ce0b8',
+      };
+
+      gears = [g0, g1, g2, g3];
+
+      // ── Phase alignment: ensure teeth mesh at contact point ──────────────────
+      // At the contact point between two gears the teeth must interlock.
+      // We offset each driven gear's start angle by half a tooth pitch
+      // so a tooth tip meets a gap at the tangent point.
+      alignPhase(g0, g1);
+      alignPhase(g1, g2);
+      alignPhase(g0, g3);
+    }
+
+    /**
+     * Adjust the initial angle of gear B so its tooth gap aligns
+     * with a tooth tip of gear A at their contact point.
+     */
+    function alignPhase(gA, gB) {
+      const dx = gB.cx - gA.cx;
+      const dy = gB.cy - gA.cy;
+      const contactAngleA = Math.atan2(dy, dx);  // angle on A pointing toward B
+      const contactAngleB = Math.atan2(-dy, -dx); // angle on B pointing toward A
+
+      // How many teeth fit in one revolution
+      const pitchA = (2 * Math.PI) / gA.teeth;
+      const pitchB = (2 * Math.PI) / gB.teeth;
+
+      // Tooth index at contact on A
+      const toothIndexA = contactAngleA / pitchA;
+      // We want a gap (half-pitch offset) on B at the same contact point
+      gB.angle = contactAngleB + pitchB * 0.5;
+    }
+
+    buildGears();
+    window.addEventListener('resize', () => { resize(); buildGears(); });
+
+    // ─── Mesh Line Drawing ──────────────────────────────────────────────────────
+    /**
+     * Draw a subtle line between meshing gear centers.
+     */
+    function drawMeshLine(gA, gB) {
+      ctx.beginPath();
+      ctx.moveTo(gA.cx, gA.cy);
+      ctx.lineTo(gB.cx, gB.cy);
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // ─── Contact Point Marker ────────────────────────────────────────────────────
+    function drawContactDot(gA, gB) {
+      const dx = gB.cx - gA.cx;
+      const dy = gB.cy - gA.cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      // Contact point lies on the line between centers, at distance rA from A
+      const px = gA.cx + (dx / dist) * gA.r;
+      const py = gA.cy + (dy / dist) * gA.r;
+
+      ctx.beginPath();
+      ctx.arc(px, py, 3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fill();
+    }
+
+    // ─── Animation Loop ──────────────────────────────────────────────────────────
+    let lastTime = 0;
+
+    function animate(timestamp) {
+      const dt = Math.min(timestamp - lastTime, 50); // clamp to avoid large jumps
+      lastTime = timestamp;
+
+      // Clear
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Update angles: each gear rotates at its own speed × direction
+      for (const g of gears) {
+        g.angle += g.speed * g.dir * (dt / (1000 / 60)); // normalise to 60fps
+      }
+
+      // Draw mesh guides beneath gears
+      drawMeshLine(gears[0], gears[1]);
+      drawMeshLine(gears[1], gears[2]);
+      drawMeshLine(gears[0], gears[3]);
+
+      // Draw contact dots
+      drawContactDot(gears[0], gears[1]);
+      drawContactDot(gears[1], gears[2]);
+      drawContactDot(gears[0], gears[3]);
+
+      // Draw gears (back-to-front: large first)
+      drawGear(gears[0]);
+      drawGear(gears[2]);
+      drawGear(gears[1]);
+      drawGear(gears[3]);
+
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(t => { lastTime = t; requestAnimationFrame(animate); });
+  </script>
+</body>
+</html>

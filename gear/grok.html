@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gear System Animation</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #1a1a2e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            font-family: system-ui, sans-serif;
+        }
+        
+        canvas {
+            display: block;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.6);
+            border-radius: 12px;
+        }
+        
+        .info {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #aaa;
+            font-size: 14px;
+            background: rgba(0, 0, 0, 0.4);
+            padding: 6px 16px;
+            border-radius: 20px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas" width="800" height="600"></canvas>
+    <div class="info">Interlocking Gear System • Click to pause/resume</div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width = 800;
+        let height = 600;
+        let isRunning = true;
+        
+        // Gear class
+        class Gear {
+            constructor(x, y, radius, teeth, speed, color, direction = 1) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.teeth = teeth;
+                this.baseSpeed = speed;     // base angular speed in radians per frame
+                this.angle = 0;
+                this.color = color;
+                this.direction = direction; // 1 = clockwise, -1 = counterclockwise
+            }
+            
+            update(delta, ratioMultiplier = 1) {
+                if (!isRunning) return;
+                // Apply speed with ratio
+                this.angle += this.baseSpeed * this.direction * ratioMultiplier * delta;
+            }
+            
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                
+                // Main gear body
+                ctx.fillStyle = this.color;
+                ctx.strokeStyle = '#111';
+                ctx.lineWidth = 8;
+                
+                // Outer circle
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                
+                // Inner hub
+                ctx.fillStyle = '#222';
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * 0.25, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.strokeStyle = '#ddd';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * 0.35, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                // Teeth
+                const toothWidth = (Math.PI * 2) / (this.teeth * 2);
+                ctx.fillStyle = '#333';
+                
+                for (let i = 0; i < this.teeth; i++) {
+                    const angle = (i * Math.PI * 2) / this.teeth;
+                    
+                    ctx.save();
+                    ctx.rotate(angle);
+                    
+                    // Tooth rectangle
+                    ctx.fillRect(
+                        this.radius - 8, 
+                        -toothWidth * 0.6 * this.radius, 
+                        18, 
+                        toothWidth * 1.3 * this.radius
+                    );
+                    
+                    ctx.restore();
+                }
+                
+                // Highlight for 3D feel
+                ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+                ctx.lineWidth = 12;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * 0.85, -0.8, 2.2);
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+        }
+        
+        // Create gears
+        let gears = [];
+        
+        function initGears() {
+            gears = [];
+            
+            // Gear 1 (Large driver - left)
+            const gear1 = new Gear(250, 300, 110, 18, 0.018, '#4a90e2', 1);
+            
+            // Gear 2 (Medium - center, rotates opposite to gear1)
+            const gear2 = new Gear(430, 300, 75, 12, 0.018 * (110/75), '#e24a4a', -1);
+            
+            // Gear 3 (Small - right, rotates opposite to gear2)
+            const gear3 = new Gear(610, 300, 55, 9, 0.018 * (110/55), '#4ae2a0', 1);
+            
+            // Gear 4 (Small upper, driven by gear2)
+            const gear4 = new Gear(430, 140, 48, 8, 0.018 * (75/48), '#e2c14a', -1);
+            
+            gears.push(gear1, gear2, gear3, gear4);
+        }
+        
+        // Check and maintain meshing visually (not needed for physics here but for clarity)
+        function drawConnections() {
+            ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+            ctx.lineWidth = 3;
+            
+            // Connect gear1-gear2
+            ctx.beginPath();
+            ctx.moveTo(gears[0].x, gears[0].y);
+            ctx.lineTo(gears[1].x, gears[1].y);
+            ctx.stroke();
+            
+            // Connect gear2-gear3
+            ctx.beginPath();
+            ctx.moveTo(gears[1].x, gears[1].y);
+            ctx.lineTo(gears[2].x, gears[2].y);
+            ctx.stroke();
+            
+            // Connect gear2-gear4
+            ctx.beginPath();
+            ctx.moveTo(gears[1].x, gears[1].y);
+            ctx.lineTo(gears[3].x, gears[3].y);
+            ctx.stroke();
+        }
+        
+        let lastTime = 0;
+        
+        function animate(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const delta = Math.min((timestamp - lastTime) / 16, 3); // normalize to ~60fps
+            lastTime = timestamp;
+            
+            // Clear canvas
+            ctx.fillStyle = '#1a1a2e';
+            ctx.fillRect(0, 0, width, height);
+            
+            // Background grid for depth
+            ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+            ctx.lineWidth = 1;
+            for (let x = 40; x < width; x += 40) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, height);
+                ctx.stroke();
+            }
+            for (let y = 40; y < height; y += 40) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y);
+                ctx.stroke();
+            }
+            
+            // Update and draw gears
+            // Gear 1 drives everything with base speed
+            gears[0].update(delta, 1);
+            
+            // Gear 2 rotates opposite and with speed inversely proportional to radius
+            gears[1].update(delta, 1);
+            
+            // Gear 3 rotates opposite to gear 2
+            gears[2].update(delta, 1);
+            
+            // Gear 4 rotates opposite to gear 2
+            gears[3].update(delta, 1);
+            
+            // Draw connection lines
+            drawConnections();
+            
+            // Draw all gears
+            gears.forEach(gear => gear.draw());
+            
+            // Center axle dots
+            gears.forEach(gear => {
+                ctx.fillStyle = '#111';
+                ctx.beginPath();
+                ctx.arc(gear.x, gear.y, 12, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = '#ddd';
+                ctx.beginPath();
+                ctx.arc(gear.x, gear.y, 5, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Interaction
+        canvas.addEventListener('click', () => {
+            isRunning = !isRunning;
+        });
+        
+        // Keyboard support
+        document.addEventListener('keydown', (e) => {
+            if (e.key === ' ') {
+                e.preventDefault();
+                isRunning = !isRunning;
+            }
+        });
+        
+        // Initialize and start
+        function start() {
+            initGears();
+            requestAnimationFrame(animate);
+        }
+        
+        // Handle resize
+        window.addEventListener('resize', () => {
+            // Keep fixed size for simplicity
+        });
+        
+        // Start the animation
+        start();
+    </script>
+</body>
+</html>

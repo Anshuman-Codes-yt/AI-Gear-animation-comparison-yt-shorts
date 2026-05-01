@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Rotating Gear System</title>
+<style>
+  body {
+    margin: 0;
+    background: #111;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+  }
+
+  canvas {
+    background: #1a1a1a;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="canvas" width="500" height="500"></canvas>
+
+<script>
+// =====================
+// Gear Class Definition
+// =====================
+class Gear {
+  constructor(x, y, radius, teeth, speed, direction) {
+    this.x = x;
+    this.y = y;
+    this.radius = radius;
+    this.teeth = teeth;
+    this.angle = 0;
+    this.speed = speed;
+    this.direction = direction; // 1 or -1
+  }
+
+  update() {
+    this.angle += this.speed * this.direction;
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+
+    // Draw gear teeth
+    ctx.beginPath();
+    for (let i = 0; i < this.teeth; i++) {
+      let angle = (i * Math.PI * 2) / this.teeth;
+      let r1 = this.radius;
+      let r2 = this.radius + 6;
+
+      let x1 = Math.cos(angle) * r1;
+      let y1 = Math.sin(angle) * r1;
+      let x2 = Math.cos(angle) * r2;
+      let y2 = Math.sin(angle) * r2;
+
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+    }
+    ctx.closePath();
+
+    ctx.fillStyle = "#ccc";
+    ctx.fill();
+
+    // Inner circle
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius * 0.6, 0, Math.PI * 2);
+    ctx.fillStyle = "#888";
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+// =====================
+// Setup Canvas
+// =====================
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+// =====================
+// Gear System Logic
+// =====================
+
+// Base gear (driver)
+const gear1 = new Gear(250, 250, 50, 20, 0.02, 1);
+
+// Second gear (meshed with gear1)
+const gear2 = new Gear(
+  250 + 50 + 40, // distance = r1 + r2
+  250,
+  40,
+  16,
+  gear1.speed * (gear1.radius / 40), // speed ratio
+  -1
+);
+
+// Third gear (meshed with gear2)
+const gear3 = new Gear(
+  gear2.x + 40 + 30,
+  250,
+  30,
+  12,
+  gear2.speed * (gear2.radius / 30),
+  1
+);
+
+const gears = [gear1, gear2, gear3];
+
+// =====================
+// Animation Loop
+// =====================
+function animate() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Update and draw gears
+  gears.forEach(g => {
+    g.update();
+    g.draw(ctx);
+  });
+
+  requestAnimationFrame(animate);
+}
+
+// Start animation
+animate();
+</script>
+
+</body>
+</html>
